@@ -1,0 +1,41 @@
+{{define "article"}}
+  <div class="post">
+    {{template "vote" .Vote}}
+    <div class="post-copy">
+      <h2>{{if .Detail}}{{ .Title }}{{else}}<a href="{{ .Vote.PostLink }}">{{ .Title }}</a>{{end}}</h2>
+      {{if .Link}}
+        <a class="post-link" href="{{.Link}}" rel="ugc noreferrer" target="_blank">
+          {{if .Detail}}{{.Link}}{{else}}{{.LinkHost}}{{end}} <span aria-hidden="true">↗</span>
+        </a>
+      {{end}}
+      <div class="metadata byline">
+        by {{ .Author }} · <time>{{ .CreationDate }}</time>
+        {{range .Tags}}
+          {{if eq . "news"}}<a class="tag news-tag" href="/news">#news</a>
+          {{else}}<a class="tag" href="/tag/{{.}}">#{{.}}</a>{{end}}
+        {{end}}
+        <span class="vote-status" role="status"></span>
+      </div>
+      {{if and .Detail .ImageHash}}
+        <a class="post-image" href="{{.Vote.PostLink}}/image" aria-label="View full-size image: {{.Title}}">
+          <img src="{{.Vote.PostLink}}/image" alt="{{.Title}}">
+        </a>
+      {{end}}
+      {{if .Text}}<article>{{ .Text }}</article>{{end}}
+    </div>
+    {{if and (not .Detail) .ImageHash}}
+      <a class="thumbnail" href="{{.Vote.PostLink}}" aria-label="View image post: {{.Title}}">
+        <img src="{{.Vote.PostLink}}/thumbnail" alt="" loading="lazy">
+      </a>
+    {{end}}
+  </div>
+{{end}}
+
+{{define "article_list"}}
+  {{range .}}
+    {{template "article" .}}
+  {{else}}
+    <p>No posts yet.</p>
+  {{end}}
+  {{if .}}<script defer src="/content/votes.js"></script>{{end}}
+{{end}}

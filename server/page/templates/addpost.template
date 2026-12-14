@@ -1,0 +1,188 @@
+{{define "pagecontent"}}
+  <style>
+    input[type=text], textarea {
+      width: 100%;
+      padding: 10px 12px;
+      margin: 8px 0 16px;
+      display: block;
+      box-sizing: border-box;
+      border: 1px solid #555;
+      border-radius: 4px;
+      color: white;
+      background-color: #252525;
+      font: inherit;
+    }
+
+    form {
+      margin: 24px auto;
+      max-width: 680px;
+    }
+
+    .post-types {
+      display: flex;
+      border-bottom: 1px solid #555;
+      margin: 0 0 22px;
+    }
+
+    .post-types label {
+      position: relative;
+      flex: 1;
+      padding: 12px 0;
+      color: #bbb;
+      cursor: pointer;
+      text-align: center;
+      border-bottom: 2px solid transparent;
+    }
+
+    .post-types label:has(:checked) {
+      border-bottom-color: #de0000;
+      color: white;
+      font-weight: bold;
+    }
+
+    .post-types label:has(:focus-visible) { outline: 2px solid white; }
+    .post-types label:hover { background: #252525; }
+    .post-types input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+    form:not(:has(#link-type:checked)) .link-field,
+    form:not(:has(#image-type:checked)) .image-field,
+    form:has(#regular-type:checked) .optional { display: none; }
+
+    .image-field {
+      margin: 0 0 16px;
+      padding: 14px;
+      border: 1px dashed #666;
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    #image { max-width: 100%; margin-bottom: 8px; }
+    #preview:not([hidden]) {
+      display: block;
+      margin: 14px auto 0;
+      max-width: 100%;
+      max-height: 240px;
+      border-radius: 4px;
+    }
+
+    button, #image::file-selector-button {
+      background: #333;
+      border: 1px solid #777;
+      color: white;
+      border-radius: 4px;
+      padding: 8px 18px;
+      cursor: pointer;
+    }
+
+    .publish-news {
+      display: block;
+      margin-top: 14px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+
+    .publish-news input {
+      margin-left: 0;
+      vertical-align: middle;
+      accent-color: #ffa357;
+    }
+
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 18px 0;
+      min-width: 0;
+    }
+
+    legend {
+      padding: 0;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+
+    .tag-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tag-options label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      font-size: 15px;
+      border: 1px solid #555;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .tag-options input {
+      margin: 0;
+      accent-color: #8ab1ff;
+    }
+
+    .tag-options label:hover,
+    .tag-options label:has(:checked) {
+      border-color: #8ab1ff;
+      background: #263247;
+    }
+
+    form:has(.publish-news :checked) .tags,
+    .news-tag {
+      display: none;
+    }
+
+    form:has(.publish-news :checked) .news-tag {
+      display: block;
+      margin: 18px 0;
+    }
+  </style>
+  <form action="/addpost" method="post" enctype="multipart/form-data" id="compose">
+    <input type="hidden" name="command_id" value="{{ .CommandID }}">
+
+    {{ if .AddPostError }}
+    <p class="error-box" role="alert">Error: {{ .AddPostError }}</p>
+    {{ end }}
+
+    <fieldset class="post-types" aria-label="Post type">
+      <label><input type="radio" name="post_type" id="regular-type" value="regular" {{if eq .Type "regular"}}checked{{end}}>Regular</label>
+      <label><input type="radio" name="post_type" id="link-type" value="link" {{if eq .Type "link"}}checked{{end}}>Link</label>
+      <label><input type="radio" name="post_type" id="image-type" value="image" {{if eq .Type "image"}}checked{{end}}>Image</label>
+    </fieldset>
+    <label for="title"><b>Title</b></label>
+    <input type="text" id="title" name="title" value="{{.Title}}" required maxlength="200">
+    <div class="link-field">
+      <label for="link"><b>Link</b></label>
+      <input type="text" inputmode="url" id="link" name="link" value="{{.Link}}"
+             placeholder="https://example.com/" maxlength="2048" autocomplete="url">
+    </div>
+    <div class="image-field">
+      <input type="file" name="image" id="image" accept="image/jpeg,image/png"
+             aria-label="Upload image" aria-describedby="image-help">
+      <div id="image-help" class="metadata">
+        JPEG or PNG · Up to 5 MiB and 16 megapixels<br>
+        The original file, including any location data, will be public.
+      </div>
+      <img id="preview" hidden alt="Image preview">
+    </div>
+    <label for="text"><b>Text</b> <span class="optional metadata">(optional)</span></label>
+    <textarea rows="5" name="text" id="text">{{.Text}}</textarea>
+    {{if .CanPublishNews}}
+      <label class="publish-news">
+        <input type="checkbox" name="news" {{if .News}}checked{{end}}>
+        Publish as news
+      </label>
+      <div class="news-tag">#news</div>
+    {{end}}
+    <fieldset class="tags">
+      <legend>Tags <span class="metadata">(optional)</span></legend>
+      <div class="tag-options">
+        {{range .Tags}}
+          <label><input type="checkbox" name="tag" value="{{.}}" {{if $.Checked .}}checked{{end}}>{{.}}</label>
+        {{end}}
+      </div>
+    </fieldset>
+    <button type="submit">Post</button>
+  </form>
+  <script defer src="/content/compose.js"></script>
+{{end}}

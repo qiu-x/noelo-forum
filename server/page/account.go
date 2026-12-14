@@ -2,151 +2,53 @@ package page
 
 import (
 	"errors"
-	"forumapp/session"
-	"forumapp/storage"
-	"forumapp/tmpl"
-	"html/template"
-	"log"
 	"net/http"
+
+	"forumapp/forum"
 )
 
-func LoginHandler(ses *session.Sessions) http.HandlerFunc {
-	// Precompute template
-	loginTemplate := template.Must(template.ParseFiles(
-		"../templates/page.template",
-		"../templates/login.template",
-	))
+type loginForm struct{ LoginStatus string }
+type registerForm struct{ RegisterStatus string }
 
-	return func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodPost:
-			loginAction(loginTemplate, ses, w, r)
-		case http.MethodGet:
-			loginPage(loginTemplate, ses, w, r, "")
-		default:
-			http.Error(w, http.StatusText(http.StatusMethodNotAllowed),
-				http.StatusMethodNotAllowed)
-		}
-	}
-}
-
-func loginPage(
-	t *template.Template,
-	ses *session.Sessions,
-	w http.ResponseWriter,
-	r *http.Request,
-	status string,
-) {
-	page := tmpl.PageBase[struct{ LoginStatus string }]{
-		Content: struct{ LoginStatus string }{status},
-	}
-
-	sessionCookie, err := r.Cookie(session.SessionCookie)
-	if err == nil {
-		page.Username, page.IsLoggedIn = ses.CheckAuth(sessionCookie.Value)
-	}
-
-	err = t.Execute(w, page)
-	if err != nil {
-		log.Println("\"login\" page generation failed:", err)
-	}
-}
-
-func loginAction(
-	t *template.Template,
-	ses *session.Sessions,
-	w http.ResponseWriter,
-	r *http.Request,
-) {
-	username := r.FormValue("uname")
-	pass := r.FormValue("psw")
-
-	sessionToken, err := ses.Auth(username, pass)
-	if err != nil {
-		loginPage(t, ses, w, r, "Invalid credentials")
-
-		http.SetCookie(w, &http.Cookie{
-			Name:  session.SessionCookie,
-			Value: "",
-		})
+func (h handlers) login(w http.ResponseWriter, r *http.Request) {
+	id := forum.NewUserID(r.PostFormValue("uname"))
+	user, err := h.app.With(r.Context()).Authenticate(id, r.PostFormValue("psw"))
+	if errors.Is(err, forum.ErrNotFound) || errors.Is(err, forum.ErrInvalidInput) {
+		h.loginPage(w, r, loginForm{LoginStatus: "Invalid username or password"})
 		return
 	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:  session.SessionCookie,
-		Value: sessionToken,
-	})
-
+	if err != nil {
+		failure(w, err)
+		return
+	}
+	if !h.sessions.Login(w, r, user) {
+		http.Error(w, "Too many active sessions", http.StatusServiceUnavailable)
+		return
+	}
 	http.Redirect(w, r, "/active", http.StatusSeeOther)
 }
 
-func RegisterHandler(ses *session.Sessions, strg *storage.Storage) http.HandlerFunc {
-	// Precompute template
-	t := template.Must(template.ParseFiles(
-		"../templates/page.template",
-		"../templates/register.template",
-	))
-
-	return func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodPost:
-			registerAction(t, ses, strg, w, r)
-		case http.MethodGet:
-			registerPage(t, ses, w, r, "")
-		default:
-			http.Error(w, http.StatusText(http.StatusMethodNotAllowed),
-				http.StatusMethodNotAllowed)
-		}
-	}
+func (h handlers) logout(w http.ResponseWriter, r *http.Request) {
+	h.sessions.Logout(w, r)
+	http.Redirect(w, r, "/active", http.StatusSeeOther)
 }
 
-func registerPage(
-	t *template.Template,
-	ses *session.Sessions,
-	w http.ResponseWriter,
-	r *http.Request,
-	status string,
-) {
-	page := tmpl.PageBase[struct{ RegisterStatus string }]{
-		Content: struct{ RegisterStatus string }{status},
+func (h handlers) register(w http.ResponseWriter, r *http.Request) {
+	err := h.app.With(r.Context()).Register(forum.Registration{
+		Username: r.PostFormValue("uname"), Email: r.PostFormValue("email"),
+		Password: r.PostFormValue("psw"),
+	})
+	if errors.Is(err, forum.ErrInvalidInput) {
+		h.registerPage(w, r, registerForm{RegisterStatus: "Invalid registration request"})
+		return
 	}
-
-	sessionCookie, err := r.Cookie(session.SessionCookie)
-	if err == nil {
-		page.Username, page.IsLoggedIn = ses.CheckAuth(sessionCookie.Value)
+	if errors.Is(err, forum.ErrUserExists) {
+		h.registerPage(w, r, registerForm{RegisterStatus: "Account already exists"})
+		return
 	}
-
-	err = t.Execute(w, page)
 	if err != nil {
-		log.Println("\"register\" page generation failed:", err)
-	}
-}
-
-func registerAction(
-	t *template.Template,
-	ses *session.Sessions,
-	strg *storage.Storage,
-	w http.ResponseWriter,
-	r *http.Request,
-) {
-	email := r.FormValue("email")
-	username := r.FormValue("uname")
-	pass := r.FormValue("psw")
-
-	err := strg.AddUser(email, username, pass)
-
-	switch {
-	case errors.Is(err, storage.ErrInvalidUserData):
-		registerPage(t, ses, w, r, "Invalid registration request")
-		return
-	case errors.Is(err, storage.ErrUserExists):
-		registerPage(t, ses, w, r, "Account already exists")
-		return
-	case err != nil:
-		log.Println("Account creation error:", err)
-		registerPage(t, ses, w, r, "An unexpected error has occurred") // should never happen
+		failure(w, err)
 		return
 	}
-
-	registerPage(t, ses, w, r, "success")
+	h.registerPage(w, r, registerForm{RegisterStatus: "success"})
 }

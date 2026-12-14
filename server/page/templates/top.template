@@ -1,0 +1,18 @@
+{{define "pagecontent"}}
+  <div class="section-heading">
+    <div>
+      <h1>Top posts</h1>
+      <div class="metadata">Last {{ .Period.Days }} days</div>
+    </div>
+    <nav class="top-ranges" aria-label="Time range">
+      <a href="/top?range=week" {{if eq .Period "week"}}aria-current="page"{{end}}>Week</a>
+      <a href="/top?range=month" {{if eq .Period "month"}}aria-current="page"{{end}}>Month</a>
+      <a href="/top?range=year" {{if eq .Period "year"}}aria-current="page"{{end}}>Year</a>
+    </nav>
+  </div>
+  {{if .Posts}}
+    {{template "article_list" .Posts}}
+  {{else}}
+    <p>No posts in the last {{ .Period.Days }} days.</p>
+  {{end}}
+{{end}}

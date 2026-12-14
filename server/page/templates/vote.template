@@ -1,0 +1,17 @@
+{{define "vote_arrow"}}
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <path d="M12 3 3 13h5v8h8v-8h5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+  </svg>
+{{end}}
+
+{{define "vote"}}
+  <form class="vote" action="{{ .PostLink }}" method="post">
+    <input type="hidden" name="type" value="vote">
+    {{if .ReturnTo}}<input type="hidden" name="return_to" value="{{ .ReturnTo }}">{{end}}
+    <button name="vote_type" data-direction="+" value="{{if eq .Direction "+"}}0{{else}}+{{end}}"
+      aria-label="Upvote" aria-pressed="{{eq .Direction "+"}}">{{template "vote_arrow"}}</button>
+    <output aria-label="Score" class="score">{{ .Score }}</output>
+    <button name="vote_type" data-direction="-" value="{{if eq .Direction "-"}}0{{else}}-{{end}}"
+      aria-label="Downvote" aria-pressed="{{eq .Direction "-"}}">{{template "vote_arrow"}}</button>
+  </form>
+{{end}}

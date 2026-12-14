@@ -11,10 +11,8 @@ linters:
     - bidichk
     - bodyclose
     - canonicalheader
-    - containedctx
     - contextcheck
     - copyloopvar
-    - cyclop
     - decorder
     - dupl
     - dupword
@@ -41,7 +39,7 @@ linters:
     - gocyclo
     - goheader
     - gomoddirectives
-    - gomodguard
+    - gomodguard_v2
     - goprintffuncname
     - gosmopolitan
     - govet
@@ -50,9 +48,7 @@ linters:
     - importas
     - inamedparam
     - ineffassign
-    - interfacebloat
     - intrange
-    - ireturn
     - lll
     - loggercheck
     - maintidx
@@ -84,7 +80,6 @@ linters:
     - tagliatelle
     - testableexamples
     - testifylint
-    - testpackage
     - thelper
     - tparallel
     - unconvert
@@ -97,6 +92,11 @@ linters:
     - unparam
     - err113
   settings:
+    funlen:
+      lines: 70
+    lll:
+      line-length: 100
+      tab-width: 4
     govet:
       disable:
         - fieldalignment

@@ -1,0 +1,50 @@
+name: noelo
+
+services:
+  couchdb:
+    image: docker.io/library/couchdb:3.5
+    container_name: noelo-couch
+    user: "5984:5984"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5984:5984"
+    environment:
+      COUCHDB_USER: noelo
+    secrets: &password
+      - source: noelo-password
+        type: env
+        target: COUCHDB_PASSWORD
+    volumes:
+      - noelo-data:/opt/couchdb/data
+      - ./single-node.ini:/opt/couchdb/etc/local.d/single-node.ini:ro,Z
+
+  forum:
+    build:
+      context: ..
+      dockerfile: Containerfile
+    image: localhost/noelo:latest
+    container_name: noelo
+    depends_on: [couchdb]
+    restart: unless-stopped
+    stop_grace_period: 20s
+    read_only: true
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      COUCHDB_DSN: http://couchdb:5984
+      COUCHDB_USER: noelo
+    secrets: *password
+
+networks:
+  default:
+    name: noelo
+    internal: true
+
+volumes:
+  noelo-data:
+    external: true
+
+secrets:
+  noelo-password:
+    external: true

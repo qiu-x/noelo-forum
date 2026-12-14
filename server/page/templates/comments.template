@@ -1,0 +1,12 @@
+{{define "comments"}}
+  {{if .}}
+    <ol class="comments">
+      {{range .}}
+        <li>
+          {{template "comment" .}}
+          {{template "comments" .Replies}}
+        </li>
+      {{end}}
+    </ol>
+  {{end}}
+{{end}}

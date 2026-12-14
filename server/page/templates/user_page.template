@@ -1,0 +1,14 @@
+{{define "pagecontent"}}
+  <div class="userpage-box">
+    <div class="userpage-header">
+      <h2> {{ .Username }} </h2>
+      {{ if .LogoutButtonActive }}
+        <a class="logout-button" href="/logout">Logout</a>
+      {{ end }}
+    </div>
+
+    <h2 style="margin: 1% 0%">Posts</h2>
+    <div class="userpage-line"></div>
+    {{template "article_list" .TextPosts}}
+  </div>
+{{end}}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=utf-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="always" />
+  <meta name="theme-color" content="#ADADAD" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="alternate" type="application/rss+xml" title="comp.sci - Club" href="/feed" />
+  <title>{{if eq .PageName "news"}}News | {{else if eq .PageName "top"}}Top | {{else if eq .PageName "about"}}About | {{end}}comp.sci - Club</title>
+  <link rel="stylesheet" href="/content/style.css" media="all" />
+</head>
+<body>
+  <header>
+    {{if .IsLoggedIn}}
+        <a class="login-indicator" href="/u/{{ .Username }}">{{ .Username }}</a>
+    {{else}}
+      <a class="login-indicator" href="/login">Login</a>
+    {{end}}
+    <h1>
+      <img style="width: 150px;" src="/content/wide_logo.svg" alt="comp.sci Icon">
+    </h1>
+    <nav>
+      <a class="{{ if eq .PageName "active_section" }}active{{ end }}" href="/active">Active</a> |
+      <a class="{{ if eq .PageName "top" }}active{{ end }}" href="/top">Top</a> |
+      <a class="{{ if eq .PageName "news" }}active{{ end }}" href="/news">News</a> |
+      <a class="{{ if eq .PageName "about" }}active{{ end }}" href="/about">About</a> |
+      <a class="{{ if eq .PageName "addpost" }}active{{ end }}" href="/addpost">New Post</a>
+    </nav>
+  </header>
+  <main>
+    {{template "pagecontent" .Content}}
+  </main>
+</body>
+</html>
