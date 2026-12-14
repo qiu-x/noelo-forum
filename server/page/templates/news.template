@@ -1,0 +1,18 @@
+{{define "pagecontent"}}
+  <div class="section-heading">
+    <h1>Announcements</h1>
+    <a class="rss-link" href="/feed" type="application/rss+xml">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="5" cy="19" r="2.5" fill="currentColor"/>
+        <path d="M3 11a10 10 0 0 1 10 10M3 4a17 17 0 0 1 17 17"
+              fill="none" stroke="currentColor" stroke-width="3"/>
+      </svg>
+      RSS feed
+    </a>
+  </div>
+  {{if .Posts}}
+    {{template "article_list" .Posts}}
+  {{else}}
+    <p>No announcements yet.</p>
+  {{end}}
+{{end}}

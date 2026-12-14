@@ -1,0 +1,6 @@
+*
+!server/
+server/forumapp
+server/*.md
+server/**/*_test.go
+server/.*

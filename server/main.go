@@ -2,130 +2,104 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
-	"forumapp/session"
-	"forumapp/storage"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"forumapp/forum"
+	"forumapp/page"
+	"forumapp/session"
+	"forumapp/storage"
+
 	"github.com/lmittmann/tint"
+	"golang.org/x/net/netutil"
 )
 
-type Config struct {
-	Host string
-	Port string
-}
-
-func newConfig(args []string) (Config, error) {
-	var cfg Config
-	flags := flag.NewFlagSet(args[0], flag.ExitOnError)
-	flags.StringVar(&cfg.Host, "host", "0.0.0.0", "Application Host IP")
-	flags.StringVar(&cfg.Port, "port", "8080", "Application Port")
-	err := flags.Parse(args[1:])
-	if err != nil {
-		return Config{}, err
-	}
-	return cfg, nil
-}
-
-func NewServer(
-	logger *slog.Logger,
-	ses *session.Sessions,
-	store *storage.Store,
-) http.Handler {
-	mux := http.NewServeMux()
-	addRoutes(
-		mux,
-		ses,
-		store,
-	)
-	var handler http.Handler = mux
-	handler = LoggerMiddleware(logger, handler)
-	return handler
-}
-
-func getCouchDBConfigFromEnv() (dsn, dbName string) {
-	dsn = os.Getenv("COUCHDB_DSN")
-	if dsn == "" {
-		dsn = "http://admin:3344@localhost:5984" // dev default
-	}
-	dbName = os.Getenv("COUCHDB_DB")
-	if dbName == "" {
-		dbName = "forum"
-	}
-	return
-}
-
-func run(ctx context.Context, w io.Writer, e io.Writer, args []string) error {
-	ctx, cancel := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
-	defer cancel()
-
-	cfg, err := newConfig(args)
-	if err != nil {
-		_, _ = fmt.Fprintf(e, "error parsing cmd args: %s\n", err)
-	}
-
-	logger := slog.New(tint.NewHandler(w, nil))
-	sessions := session.NewSessions()
-
-	// Initialize CouchDB backend from environment
-	couchDSN, couchDB := getCouchDBConfigFromEnv()
-	db, err := storage.ConnectCouchDB(ctx, couchDSN, couchDB)
-	if err != nil {
-		_, _ = fmt.Fprintf(e, "failed to connect to CouchDB: %s\n", err)
-		return err
-	}
-
-	backend := storage.NewCouchBackend(db, logger)
-	store := storage.NewStore(storage.WithBackend(backend))
-
-	srv := NewServer(
-		logger,
-		sessions,
-		store,
-	)
-	httpServer := &http.Server{
-		Addr:           net.JoinHostPort(cfg.Host, cfg.Port),
-		Handler:        srv,
-		ReadTimeout:    10 * time.Second,
-		WriteTimeout:   30 * time.Second,
-		MaxHeaderBytes: 1 << 20,
-	}
-
-	go func() {
-		logger.Info("Listening on",
-			slog.String("host", cfg.Host),
-			slog.String("port", cfg.Port),
-		)
-		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			_, _ = fmt.Fprintf(e, "error listening and serving: %s\n", err)
-		}
-	}()
-
-	<-ctx.Done()
-	logger.Info("shutting down gracefully...")
-	shutdownCtx, timeoutCancel := context.WithTimeout(ctx, 10*time.Second)
-	defer timeoutCancel()
-	if err := httpServer.Shutdown(shutdownCtx); err != nil {
-		_, _ = fmt.Fprintf(e, "error shutting down http server: %s\n", err)
-		return err
-	}
-
-	return nil
-}
+var errCommand = errors.New("use at most one of -init-db, -grant-admin NAME or -revoke-admin NAME")
 
 func main() {
-	ctx := context.Background()
-	if err := run(ctx, os.Stdout, os.Stderr, os.Args); err != nil {
-		fmt.Fprintf(os.Stderr, "%s\n", err)
+	logger := slog.New(tint.NewHandler(os.Stdout, nil))
+	slog.SetDefault(logger)
+	if err := run(logger); err != nil {
+		logger.Error("forum stopped", slog.Any("error", err))
 		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger) (err error) {
+	host := flag.String("host", "0.0.0.0", "Application host IP")
+	port := flag.String("port", "8080", "Application port")
+	provision := flag.Bool("init-db", false, "Ensure database and views exist, then exit")
+	grant := flag.String("grant-admin", "", "Allow an existing username to publish news, then exit")
+	revoke := flag.String("revoke-admin", "", "Remove news publishing rights, then exit")
+	flag.Parse()
+	if flag.NArg() != 0 || *grant != "" && *revoke != "" ||
+		*provision && (*grant != "" || *revoke != "") {
+		return errCommand
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	dsn := os.Getenv("COUCHDB_DSN")
+	if dsn == "" {
+		dsn = "http://localhost:5984"
+	}
+	name := os.Getenv("COUCHDB_DB")
+	if name == "" {
+		name = "forum"
+	}
+	startup, cancel := context.WithTimeout(ctx, 20*time.Second)
+	store, err := storage.ConnectCouchDB(startup, dsn, name,
+		os.Getenv("COUCHDB_USER"), os.Getenv("COUCHDB_PASSWORD"), *provision)
+	cancel()
+	if err != nil {
+		return fmt.Errorf("initialize CouchDB: %w", err)
+	}
+	defer func() { err = errors.Join(err, store.Close()) }()
+	if *provision {
+		logger.Info("database ready", slog.String("database", name))
+		return nil
+	}
+	if *grant != "" {
+		return store.SetAdmin(ctx, forum.NewUserID(*grant), true)
+	}
+	if *revoke != "" {
+		return store.SetAdmin(ctx, forum.NewUserID(*revoke), false)
+	}
+	return serve(ctx, logger, store, net.JoinHostPort(*host, *port))
+}
+
+func serve(ctx context.Context, logger *slog.Logger, store *storage.Store, addr string) error {
+	app := forum.New(store.With, time.Now, rand.Text)
+	router := page.New(app, session.NewSessions(time.Now))
+	srv := &http.Server{
+		Addr: addr, Handler: LoggerMiddleware(logger, router),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10,
+	}
+	const maxConnections = 128
+	var config net.ListenConfig
+	listener, err := config.Listen(ctx, "tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	stopped := make(chan error, 1)
+	go func() { stopped <- srv.Serve(netutil.LimitListener(listener, maxConnections)) }()
+	logger.Info("starting forum", slog.String("address", srv.Addr))
+	select {
+	case err := <-stopped:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdown)
 	}
 }

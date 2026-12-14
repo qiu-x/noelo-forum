@@ -1,0 +1,16 @@
+{{define "pagecontent"}}
+  <section class="about">
+    <div class="section-heading">
+      <h1>About comp.sci Club</h1>
+    </div>
+    <p>We use this forum to share projects, ask questions and plan club events.</p>
+
+    <h2>Chat on IRC</h2>
+    <p>Join us in <a href="https://web.libera.chat/#compsci-club">#compsci-club</a> on Libera.Chat.</p>
+    <p>Using an IRC client? Connect to <code>irc.libera.chat</code> and run <code>/join #compsci-club</code>.</p>
+
+    <h2>Book club</h2>
+    <p>Find upcoming events and RSVP on the
+      <a href="https://www.meetup.com/cracow-compsci-book-club">Cracow CompSci Book Club Meetup page</a>.</p>
+  </section>
+{{end}}

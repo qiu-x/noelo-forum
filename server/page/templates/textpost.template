@@ -1,0 +1,17 @@
+{{define "pagecontent"}}
+  {{template "article" .Article}}
+  <script defer src="/content/votes.js"></script>
+  <br>
+  <form action="{{ .Article.Vote.PostLink }}" method="post">
+    <input type="hidden" name="type" value="comment">
+    <input type="hidden" name="command_id" value="{{ .CommandID }}">
+    <div style="width: 100%;">
+      <textarea rows="4" name="comment" id="comment" aria-label="Comment" required></textarea>
+    </div>
+    <br>
+    <button type="submit">Post</button>
+  </form>
+  <br>
+  {{if .MoreComments}}<p>Showing the latest {{ .ShownComments }} comments.</p>{{end}}
+  {{template "comments" .Comments}}
+{{end}}

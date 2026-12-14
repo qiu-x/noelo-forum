@@ -1,62 +1,99 @@
 package session
 
 import (
-	"math/rand"
-	"strconv"
+	"container/list"
+	"crypto/rand"
+	"net/http"
 	"sync"
 	"time"
+
+	"forumapp/forum"
+	"forumapp/internal/assert"
 )
 
-const SessionCookie = "session_token"
+const (
+	cookie   = "session_token"
+	lifetime = 7 * 24 * time.Hour
+	capacity = 16384
+)
 
 type Sessions struct {
-	sessions map[string]session
-	mu       sync.Mutex
+	mu      sync.Mutex
+	clock   func() time.Time
+	byToken map[string]session
+	expiry  list.List
 }
 
 type session struct {
-	username string
+	user    forum.UserID
+	expires time.Time
+	entry   *list.Element
 }
 
-func NewSessions() *Sessions {
-	return &Sessions{
-		sessions: make(map[string]session),
-		mu:       sync.Mutex{},
+func NewSessions(clock func() time.Time) *Sessions {
+	return &Sessions{clock: clock, byToken: make(map[string]session)}
+}
+
+func (s *Sessions) User(r *http.Request) forum.UserID {
+	c, err := r.Cookie(cookie)
+	if err != nil {
+		return ""
 	}
-}
-
-func generateSessionToken() string {
-	r := rand.New(rand.NewSource(time.Now().UnixNano()))
-	var result string
-	for range 50 {
-		digit := r.Intn(10)
-		result += strconv.Itoa(digit)
-	}
-	return result
-}
-
-func (s *Sessions) CheckAuth(sessionToken string) (string, bool) {
-	// Reads from map are thread-safe
-	if v, ok := s.sessions[sessionToken]; ok {
-		return v.username, true
-	}
-	return "", false
-}
-
-// CreateSession creates a session token for an authenticated username
-func (s *Sessions) CreateSession(username string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	sessionToken := generateSessionToken()
-	s.sessions[sessionToken] = session{
-		username: username,
+	v := s.byToken[c.Value]
+	if !s.clock().Before(v.expires) {
+		s.remove(c.Value)
+		return ""
 	}
-	return sessionToken
+	return v.user
 }
 
-func (s *Sessions) Logout(sessionToken string) {
+func (s *Sessions) Login(w http.ResponseWriter, r *http.Request, user forum.UserID) bool {
+	token := rand.Text()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.sessions, sessionToken)
+	now := s.clock()
+	// A fixed lifetime keeps expiry in insertion order. One removal makes
+	// enough space even if all sessions expired at once.
+	if first := s.expiry.Front(); first != nil {
+		oldest, ok := first.Value.(string)
+		if !assert.Check(r.Context(), ok, "expiry queue holds tokens") ||
+			!assert.Check(r.Context(), s.byToken[oldest].entry == first, "oldest token indexed") {
+			return false
+		}
+		if !now.Before(s.byToken[oldest].expires) {
+			s.remove(oldest)
+		}
+	}
+	if len(s.byToken) >= capacity {
+		return false
+	}
+	_, exists := s.byToken[token]
+	if !assert.Check(r.Context(), !exists, "new session token is unique") ||
+		!assert.Check(r.Context(), len(s.byToken) == s.expiry.Len(), "sessions match queue") {
+		return false
+	}
+	s.byToken[token] = session{
+		user: user, expires: now.Add(lifetime), entry: s.expiry.PushBack(token),
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookie, Value: token, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(lifetime.Seconds())})
+	return true
+}
+
+func (s *Sessions) Logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookie); err == nil {
+		s.mu.Lock()
+		s.remove(c.Value)
+		s.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: cookie, Path: "/", MaxAge: -1, HttpOnly: true})
+}
+
+func (s *Sessions) remove(token string) {
+	if v, ok := s.byToken[token]; ok {
+		s.expiry.Remove(v.entry)
+		delete(s.byToken, token)
+	}
 }

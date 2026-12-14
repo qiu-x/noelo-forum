@@ -1,0 +1,19 @@
+{{define "comment"}}
+  <div id="{{ .UserLocation }}" class="comment">
+    <p class="metadata creation-date">{{ .CreationDate }}</p>
+    <p class="metadata">by {{ .Author }}</p>
+    <article>{{ .Text }}</article>
+    <input type="checkbox" id="reply-{{ .UserLocation }}" class="reply-checkbox">
+    <p style="text-align: right; margin: 0"><label for="reply-{{ .UserLocation }}" class="metadata reply-btn">Reply</label></p>
+    <form class="reply-form" action="/reply" method="post">
+        <input type="hidden" name="user_location" value="{{ .UserLocation }}">
+        <input type="hidden" name="location" value="{{ .Location }}">
+        <input type="hidden" name="command_id" value="{{ .CommandID }}">
+        <div style="width: 100%;">
+            <textarea rows="4" name="comment" aria-label="Reply to {{ .Author }}" required></textarea>
+        </div>
+        <br>
+        <button type="submit">Post</button>
+    </form>
+  </div>
+{{end}}

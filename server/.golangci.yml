@@ -39,7 +39,7 @@ linters:
     - gocyclo
     - goheader
     - gomoddirectives
-    - gomodguard
+    - gomodguard_v2
     - goprintffuncname
     - gosmopolitan
     - govet
@@ -92,6 +92,11 @@ linters:
     - unparam
     - err113
   settings:
+    funlen:
+      lines: 70
+    lll:
+      line-length: 100
+      tab-width: 4
     govet:
       disable:
         - fieldalignment
